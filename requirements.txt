@@ -1,0 +1,13 @@
+fastapi[standard]>=0.110
+uvicorn[standard]
+sqlalchemy[asyncio]>=2.0
+asyncpg
+aiosqlite
+alembic
+python-jose[cryptography]
+bcrypt
+pydantic>=2.0
+httpx
+pytest
+pytest-asyncio
+anyio[trio]
