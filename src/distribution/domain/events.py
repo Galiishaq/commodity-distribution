@@ -46,3 +46,20 @@ class DeliveryConfirmed:
     currency: str
     total_amount: Decimal
     confirmed_by: str
+
+
+@dataclass
+class PaymentReceived:
+    invoice_id: UUID
+    customer_id: UUID
+    amount: Decimal
+    payment_reference: str
+    outstanding_after: Decimal
+
+
+@dataclass
+class InvoicePaid:
+    invoice_id: UUID
+    customer_id: UUID
+    total_amount: Decimal
+    currency: str

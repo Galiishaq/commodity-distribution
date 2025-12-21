@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID, uuid4
@@ -350,3 +350,158 @@ class Dispatch:
             total_amount=total_amount,
             confirmed_by=confirmed_by,
         ))
+
+
+class Invoice:
+    """
+    Created by the DeliveryConfirmed event handler — never created by a command directly.
+
+    Invariants:
+      - amount_paid is always >= 0 and <= total_amount
+      - a payment exceeding outstanding balance raises OverpaymentError
+      - OVERDUE is set externally and does not block payments
+    """
+
+    def __init__(
+        self,
+        id: UUID,
+        dispatch_id: UUID,
+        customer_id: UUID,
+        total_amount: Money,
+        amount_paid: Decimal,
+        status: InvoiceStatus,
+        due_date: "date",
+        created_at: datetime,
+    ):
+        self.id = id
+        self.dispatch_id = dispatch_id
+        self.customer_id = customer_id
+        self.total_amount = total_amount
+        self.amount_paid = amount_paid
+        self.status = status
+        self.due_date = due_date
+        self.created_at = created_at
+        self.events: list = []
+
+    @staticmethod
+    def generate(
+        dispatch_id: UUID,
+        customer_id: UUID,
+        total_amount: Decimal,
+        currency: str,
+        due_days: int = 30,
+    ) -> Invoice:
+        return Invoice(
+            id=uuid4(),
+            dispatch_id=dispatch_id,
+            customer_id=customer_id,
+            total_amount=Money(total_amount, currency),
+            amount_paid=Decimal("0"),
+            status=InvoiceStatus.UNPAID,
+            due_date=date.today() + timedelta(days=due_days),
+            created_at=datetime.utcnow(),
+        )
+
+    @property
+    def outstanding_balance(self) -> Decimal:
+        return self.total_amount.amount - self.amount_paid
+
+    def record_payment(self, amount: Decimal, payment_reference: str):
+        if amount <= 0:
+            raise ValueError("Payment amount must be greater than zero")
+        if amount > self.outstanding_balance:
+            raise OverpaymentError(
+                f"Payment {amount} exceeds outstanding balance {self.outstanding_balance}"
+            )
+        if not payment_reference or not payment_reference.strip():
+            raise ValueError("Payment reference cannot be empty")
+
+        self.amount_paid += amount
+        if self.amount_paid >= self.total_amount.amount:
+            self.status = InvoiceStatus.PAID
+            self.events.append(events.InvoicePaid(
+                invoice_id=self.id,
+                customer_id=self.customer_id,
+                total_amount=self.total_amount.amount,
+                currency=self.total_amount.currency,
+            ))
+        else:
+            self.status = InvoiceStatus.PARTIALLY_PAID
+
+        self.events.append(events.PaymentReceived(
+            invoice_id=self.id,
+            customer_id=self.customer_id,
+            amount=amount,
+            payment_reference=payment_reference,
+            outstanding_after=self.outstanding_balance,
+        ))
+
+    def mark_overdue(self):
+        if self.status in (InvoiceStatus.UNPAID, InvoiceStatus.PARTIALLY_PAID):
+            self.status = InvoiceStatus.OVERDUE
+
+
+VALID_ENTRY_TYPES = {"receipt", "dispatch", "adjustment"}
+
+
+@dataclass
+class StockLedgerEntry:
+    """
+    Not an aggregate — no events list.
+    Created by event handlers, never directly by command handlers.
+    quantity is always positive; sign is determined by entry_type.
+    """
+    id: UUID
+    warehouse_id: UUID
+    product_id: UUID
+    entry_type: str
+    quantity: Decimal
+    unit: str
+    reference_id: UUID
+    note: str
+    created_at: datetime
+
+    @staticmethod
+    def _validate(entry_type: str, quantity: Decimal):
+        if entry_type not in VALID_ENTRY_TYPES:
+            raise ValueError(f"Invalid entry_type: {entry_type}")
+        if quantity <= 0:
+            raise ValueError(f"StockLedgerEntry quantity must be > 0, got {quantity}")
+
+    @staticmethod
+    def receipt(warehouse_id, product_id, quantity, unit, reference_id, note) -> StockLedgerEntry:
+        StockLedgerEntry._validate("receipt", quantity)
+        return StockLedgerEntry(
+            id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
+            entry_type="receipt", quantity=quantity, unit=unit,
+            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+        )
+
+    @staticmethod
+    def dispatch(warehouse_id, product_id, quantity, unit, reference_id, note) -> StockLedgerEntry:
+        StockLedgerEntry._validate("dispatch", quantity)
+        return StockLedgerEntry(
+            id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
+            entry_type="dispatch", quantity=quantity, unit=unit,
+            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+        )
+
+    @staticmethod
+    def adjustment(warehouse_id, product_id, quantity, unit, reference_id, note) -> StockLedgerEntry:
+        StockLedgerEntry._validate("adjustment", quantity)
+        return StockLedgerEntry(
+            id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
+            entry_type="adjustment", quantity=quantity, unit=unit,
+            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+        )
+
+
+@dataclass
+class InvoicePayment:
+    """Records a single payment against an Invoice. Not an aggregate."""
+    id: UUID
+    invoice_id: UUID
+    amount: Decimal
+    currency: str
+    payment_reference: str
+    recorded_at: datetime
