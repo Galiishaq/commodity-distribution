@@ -210,3 +210,143 @@ class Product:
             low_stock_threshold=low_stock_threshold,
             created_at=datetime.utcnow(),
         )
+
+
+class Warehouse:
+    """Does not store stock balances — those are computed from the stock ledger."""
+
+    def __init__(self, id: UUID, name: str, location: str, operator_id: UUID, created_at: datetime):
+        self.id = id
+        self.name = name
+        self.location = location
+        self.operator_id = operator_id
+        self.created_at = created_at
+        self.events: list = []
+
+    @staticmethod
+    def create(name: str, location: str, operator_id: UUID) -> Warehouse:
+        if not name or not name.strip():
+            raise ValueError("Warehouse name cannot be empty")
+        wh = Warehouse(id=uuid4(), name=name, location=location,
+                       operator_id=operator_id, created_at=datetime.utcnow())
+        return wh
+
+    def receive_stock(self, product_id: UUID, quantity: Quantity, supplier_name: str, reference_no: str):
+        if not supplier_name or not supplier_name.strip():
+            raise ValueError("Supplier name cannot be empty")
+        if not reference_no or not reference_no.strip():
+            raise ValueError("Reference number cannot be empty")
+        self.events.append(events.StockReceived(
+            warehouse_id=self.id,
+            product_id=product_id,
+            quantity=quantity.amount,
+            unit=quantity.unit,
+            supplier_name=supplier_name,
+            reference_no=reference_no,
+        ))
+
+
+class Dispatch:
+    """
+    Status transitions (one-way): PENDING → IN_TRANSIT → DELIVERED
+    Invariants enforced on each transition — see method docstrings.
+    """
+
+    def __init__(
+        self,
+        id: UUID,
+        warehouse_id: UUID,
+        product_id: UUID,
+        customer_id: UUID,
+        quantity: Quantity,
+        unit_price: Money,
+        driver_name: str,
+        vehicle_ref: str,
+        status: DispatchStatus = DispatchStatus.PENDING,
+        created_at: datetime | None = None,
+        delivered_at: datetime | None = None,
+    ):
+        self.id = id
+        self.warehouse_id = warehouse_id
+        self.product_id = product_id
+        self.customer_id = customer_id
+        self.quantity = quantity
+        self.unit_price = unit_price
+        self.driver_name = driver_name
+        self.vehicle_ref = vehicle_ref
+        self.status = status
+        self.created_at = created_at or datetime.utcnow()
+        self.delivered_at = delivered_at
+        self.events: list = []
+
+    @staticmethod
+    def create(
+        warehouse_id: UUID,
+        product_id: UUID,
+        customer_id: UUID,
+        quantity: Decimal,
+        unit: str,
+        unit_price: Decimal,
+        currency: str,
+        driver_name: str,
+        vehicle_ref: str,
+    ) -> Dispatch:
+        if not driver_name or not driver_name.strip():
+            raise ValueError("Driver name cannot be empty")
+        if not vehicle_ref or not vehicle_ref.strip():
+            raise ValueError("Vehicle reference cannot be empty")
+        d = Dispatch(
+            id=uuid4(),
+            warehouse_id=warehouse_id,
+            product_id=product_id,
+            customer_id=customer_id,
+            quantity=Quantity(quantity, unit),
+            unit_price=Money(unit_price, currency),
+            driver_name=driver_name,
+            vehicle_ref=vehicle_ref,
+        )
+        d.events.append(events.DispatchCreated(
+            dispatch_id=d.id,
+            warehouse_id=warehouse_id,
+            product_id=product_id,
+            customer_id=customer_id,
+            quantity=quantity,
+            unit=unit,
+        ))
+        return d
+
+    def mark_in_transit(self):
+        if self.status != DispatchStatus.PENDING:
+            raise InvalidStatusTransition(
+                f"Cannot mark in-transit a dispatch with status {self.status}"
+            )
+        self.status = DispatchStatus.IN_TRANSIT
+        self.events.append(events.DispatchInTransit(dispatch_id=self.id))
+
+    def confirm_delivery(self, confirmed_quantity: Decimal, confirmed_by: str):
+        """confirmed_quantity must be > 0 and <= dispatched quantity."""
+        if self.status != DispatchStatus.IN_TRANSIT:
+            raise InvalidStatusTransition(
+                f"Cannot confirm delivery of a dispatch with status {self.status}"
+            )
+        if confirmed_quantity <= 0:
+            raise ValueError("Confirmed quantity must be greater than zero")
+        if confirmed_quantity > self.quantity.amount:
+            raise ValueError(
+                f"Confirmed quantity {confirmed_quantity} exceeds dispatched {self.quantity.amount}"
+            )
+        self.status = DispatchStatus.DELIVERED
+        self.delivered_at = datetime.utcnow()
+        total_amount = (confirmed_quantity * self.unit_price.amount).quantize(Decimal("0.01"))
+        self.events.append(events.DeliveryConfirmed(
+            dispatch_id=self.id,
+            warehouse_id=self.warehouse_id,
+            product_id=self.product_id,
+            customer_id=self.customer_id,
+            confirmed_quantity=confirmed_quantity,
+            unit=self.quantity.unit,
+            unit_price=self.unit_price.amount,
+            currency=self.unit_price.currency,
+            total_amount=total_amount,
+            confirmed_by=confirmed_by,
+        ))
