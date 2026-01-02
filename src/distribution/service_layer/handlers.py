@@ -67,3 +67,41 @@ async def register_customer(cmd: commands.RegisterCustomer, uow: AbstractUnitOfW
         await uow.customers.add(customer)
         await uow.commit()
     return customer
+
+
+# ── Product & Warehouse ───────────────────────────────────────────────────────
+
+async def create_product(cmd: commands.CreateProduct, uow: AbstractUnitOfWork):
+    async with uow:
+        if await uow.products.get_by_sku(cmd.sku):
+            raise DuplicateSku(cmd.sku)
+        product = model.Product.create(
+            cmd.name, cmd.sku, cmd.category, cmd.default_unit, cmd.low_stock_threshold
+        )
+        await uow.products.add(product)
+        await uow.commit()
+    return product
+
+
+async def create_warehouse(cmd: commands.CreateWarehouse, uow: AbstractUnitOfWork):
+    async with uow:
+        warehouse = model.Warehouse.create(cmd.name, cmd.location, cmd.operator_id)
+        await uow.warehouses.add(warehouse)
+        await uow.commit()
+    return warehouse
+
+
+async def receive_stock(cmd: commands.ReceiveStock, uow: AbstractUnitOfWork):
+    async with uow:
+        warehouse = await uow.warehouses.get_by_id(cmd.warehouse_id)
+        if not warehouse:
+            raise WarehouseNotFound(cmd.warehouse_id)
+        if not await uow.products.get_by_id(cmd.product_id):
+            raise ProductNotFound(cmd.product_id)
+        warehouse.receive_stock(
+            cmd.product_id,
+            model.Quantity(cmd.quantity, cmd.unit),
+            cmd.supplier_name,
+            cmd.reference_no,
+        )
+        await uow.commit()
