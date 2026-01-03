@@ -105,3 +105,48 @@ async def receive_stock(cmd: commands.ReceiveStock, uow: AbstractUnitOfWork):
             cmd.reference_no,
         )
         await uow.commit()
+
+
+# ── Dispatch ──────────────────────────────────────────────────────────────────
+
+async def create_dispatch(cmd: commands.CreateDispatch, uow: AbstractUnitOfWork):
+    async with uow:
+        if not await uow.warehouses.get_by_id(cmd.warehouse_id):
+            raise WarehouseNotFound(cmd.warehouse_id)
+        if not await uow.customers.get_by_id(cmd.customer_id):
+            raise CustomerNotFound(cmd.customer_id)
+        if not await uow.products.get_by_id(cmd.product_id):
+            raise ProductNotFound(cmd.product_id)
+        dispatch = model.Dispatch.create(
+            warehouse_id=cmd.warehouse_id,
+            product_id=cmd.product_id,
+            customer_id=cmd.customer_id,
+            quantity=cmd.quantity,
+            unit=cmd.unit,
+            unit_price=cmd.unit_price,
+            currency=cmd.currency,
+            driver_name=cmd.driver_name,
+            vehicle_ref=cmd.vehicle_ref,
+        )
+        await uow.dispatches.add(dispatch)
+        await uow.commit()
+    return dispatch
+
+
+async def mark_in_transit(cmd: commands.MarkInTransit, uow: AbstractUnitOfWork):
+    async with uow:
+        dispatch = await uow.dispatches.get_by_id(cmd.dispatch_id)
+        if not dispatch:
+            raise DispatchNotFound(cmd.dispatch_id)
+        dispatch.mark_in_transit()
+        await uow.commit()
+
+
+async def confirm_delivery(cmd: commands.ConfirmDelivery, uow: AbstractUnitOfWork):
+    async with uow:
+        dispatch = await uow.dispatches.get_by_id(cmd.dispatch_id)
+        if not dispatch:
+            raise DispatchNotFound(cmd.dispatch_id)
+        dispatch.confirm_delivery(cmd.confirmed_quantity, cmd.confirmed_by)
+        await uow.commit()
+    return dispatch
