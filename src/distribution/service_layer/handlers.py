@@ -150,3 +150,66 @@ async def confirm_delivery(cmd: commands.ConfirmDelivery, uow: AbstractUnitOfWor
         dispatch.confirm_delivery(cmd.confirmed_quantity, cmd.confirmed_by)
         await uow.commit()
     return dispatch
+
+
+# ── Invoice ───────────────────────────────────────────────────────────────────
+
+async def record_payment(cmd: commands.RecordPayment, uow: AbstractUnitOfWork):
+    async with uow:
+        invoice = await uow.invoices.get_by_id(cmd.invoice_id)
+        if not invoice:
+            raise InvoiceNotFound(cmd.invoice_id)
+        invoice.record_payment(cmd.amount, cmd.payment_reference)
+        payment = model.InvoicePayment(
+            id=uuid4(),
+            invoice_id=invoice.id,
+            amount=cmd.amount,
+            currency=invoice.total_amount.currency,
+            payment_reference=cmd.payment_reference,
+            recorded_at=datetime.utcnow(),
+        )
+        await uow.invoice_payments.add(payment)
+        await uow.commit()
+
+
+# ── Event handlers ────────────────────────────────────────────────────────────
+
+async def record_stock_receipt_entry(event: events.StockReceived, uow: AbstractUnitOfWork):
+    async with uow:
+        receipt_ref = uuid4()
+        await uow.stock_ledger.add(model.StockLedgerEntry.receipt(
+            warehouse_id=event.warehouse_id,
+            product_id=event.product_id,
+            quantity=event.quantity,
+            unit=event.unit,
+            reference_id=receipt_ref,
+            note=f"Stock receipt from {event.supplier_name} — ref {event.reference_no}",
+        ))
+        await uow.commit()
+
+
+async def generate_invoice(event: events.DeliveryConfirmed, uow: AbstractUnitOfWork):
+    async with uow:
+        if await uow.invoices.get_by_dispatch_id(event.dispatch_id):
+            return
+        invoice = model.Invoice.generate(
+            dispatch_id=event.dispatch_id,
+            customer_id=event.customer_id,
+            total_amount=event.total_amount,
+            currency=event.currency,
+        )
+        await uow.invoices.add(invoice)
+        await uow.commit()
+
+
+async def record_stock_dispatch_entry(event: events.DeliveryConfirmed, uow: AbstractUnitOfWork):
+    async with uow:
+        await uow.stock_ledger.add(model.StockLedgerEntry.dispatch(
+            warehouse_id=event.warehouse_id,
+            product_id=event.product_id,
+            quantity=event.confirmed_quantity,
+            unit=event.unit,
+            reference_id=event.dispatch_id,
+            note=f"Dispatched to customer — confirmed by {event.confirmed_by}",
+        ))
+        await uow.commit()
