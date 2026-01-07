@@ -1,17 +1,36 @@
+import uuid as _uuid
+
 from sqlalchemy import (
     Column, Date, DateTime, Enum as SAEnum, MetaData,
     Numeric, String, Table, UniqueConstraint,
 )
-from sqlalchemy.orm import registry
+from sqlalchemy.orm import registry, composite
 from sqlalchemy import event
+from sqlalchemy.types import TypeDecorator
 
 from distribution.domain import model
+
+
+class UUIDAsString(TypeDecorator):
+    """Stores UUID as a 36-char string; works with both PostgreSQL and SQLite."""
+    impl = String(36)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return str(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return _uuid.UUID(value)
 
 mapper_registry = registry()
 metadata = mapper_registry.metadata
 
 operators_table = Table("operators", metadata,
-    Column("id",              String(36), primary_key=True),
+    Column("id",              UUIDAsString(), primary_key=True),
     Column("name",            String(255), nullable=False),
     Column("email",           String(255), unique=True, nullable=False),
     Column("hashed_password", String(255), nullable=False),
@@ -20,7 +39,7 @@ operators_table = Table("operators", metadata,
 )
 
 customers_table = Table("customers", metadata,
-    Column("id",           String(36), primary_key=True),
+    Column("id",           UUIDAsString(), primary_key=True),
     Column("name",         String(255), nullable=False),
     Column("email",        String(255), unique=True, nullable=False),
     Column("phone",        String(50), nullable=False),
@@ -31,7 +50,7 @@ customers_table = Table("customers", metadata,
 )
 
 products_table = Table("products", metadata,
-    Column("id",                  String(36), primary_key=True),
+    Column("id",                  UUIDAsString(), primary_key=True),
     Column("name",                String(255), nullable=False),
     Column("sku",                 String(100), unique=True, nullable=False, index=True),
     Column("category",            String(100), nullable=False),
@@ -41,18 +60,18 @@ products_table = Table("products", metadata,
 )
 
 warehouses_table = Table("warehouses", metadata,
-    Column("id",          String(36), primary_key=True),
+    Column("id",          UUIDAsString(), primary_key=True),
     Column("name",        String(255), nullable=False),
     Column("location",    String(500), nullable=False),
-    Column("operator_id", String(36), nullable=False, index=True),
+    Column("operator_id", UUIDAsString(), nullable=False, index=True),
     Column("created_at",  DateTime, nullable=False),
 )
 
 dispatches_table = Table("dispatches", metadata,
-    Column("id",           String(36), primary_key=True),
-    Column("warehouse_id", String(36), nullable=False, index=True),
-    Column("product_id",   String(36), nullable=False, index=True),
-    Column("customer_id",  String(36), nullable=False, index=True),
+    Column("id",           UUIDAsString(), primary_key=True),
+    Column("warehouse_id", UUIDAsString(), nullable=False, index=True),
+    Column("product_id",   UUIDAsString(), nullable=False, index=True),
+    Column("customer_id",  UUIDAsString(), nullable=False, index=True),
     Column("quantity",     Numeric(18, 3), nullable=False),
     Column("unit",         String(50), nullable=False),
     Column("unit_price",   Numeric(18, 2), nullable=False),
@@ -65,9 +84,9 @@ dispatches_table = Table("dispatches", metadata,
 )
 
 invoices_table = Table("invoices", metadata,
-    Column("id",           String(36), primary_key=True),
-    Column("dispatch_id",  String(36), unique=True, nullable=False, index=True),
-    Column("customer_id",  String(36), nullable=False, index=True),
+    Column("id",           UUIDAsString(), primary_key=True),
+    Column("dispatch_id",  UUIDAsString(), unique=True, nullable=False, index=True),
+    Column("customer_id",  UUIDAsString(), nullable=False, index=True),
     Column("total_amount", Numeric(18, 2), nullable=False),
     Column("currency",     String(10), nullable=False),
     Column("amount_paid",  Numeric(18, 2), nullable=False),
@@ -77,8 +96,8 @@ invoices_table = Table("invoices", metadata,
 )
 
 invoice_payments_table = Table("invoice_payments", metadata,
-    Column("id",                String(36), primary_key=True),
-    Column("invoice_id",        String(36), nullable=False, index=True),
+    Column("id",                UUIDAsString(), primary_key=True),
+    Column("invoice_id",        UUIDAsString(), nullable=False, index=True),
     Column("amount",            Numeric(18, 2), nullable=False),
     Column("currency",          String(10), nullable=False),
     Column("payment_reference", String(255), nullable=False),
@@ -87,13 +106,13 @@ invoice_payments_table = Table("invoice_payments", metadata,
 )
 
 stock_ledger_table = Table("stock_ledger", metadata,
-    Column("id",           String(36), primary_key=True),
-    Column("warehouse_id", String(36), nullable=False, index=True),
-    Column("product_id",   String(36), nullable=False, index=True),
+    Column("id",           UUIDAsString(), primary_key=True),
+    Column("warehouse_id", UUIDAsString(), nullable=False, index=True),
+    Column("product_id",   UUIDAsString(), nullable=False, index=True),
     Column("entry_type",   SAEnum("receipt", "dispatch", "adjustment", name="ledger_entry_type"), nullable=False),
     Column("quantity",     Numeric(18, 3), nullable=False),
     Column("unit",         String(50), nullable=False),
-    Column("reference_id", String(36), nullable=False),
+    Column("reference_id", UUIDAsString(), nullable=False),
     Column("note",         String(500), nullable=False),
     Column("created_at",   DateTime, nullable=False),
 )
@@ -106,8 +125,21 @@ def start_mappers():
     mapper_registry.map_imperatively(model.Customer, customers_table)
     mapper_registry.map_imperatively(model.Product, products_table)
     mapper_registry.map_imperatively(model.Warehouse, warehouses_table)
-    mapper_registry.map_imperatively(model.Dispatch, dispatches_table)
-    mapper_registry.map_imperatively(model.Invoice, invoices_table)
+    mapper_registry.map_imperatively(model.Dispatch, dispatches_table, properties={
+        # Alias raw columns so SA doesn't auto-create properties with the same
+        # names as the composites below, which would trigger a naming conflict.
+        "_quantity_val": dispatches_table.c.quantity,
+        "_unit_val": dispatches_table.c.unit,
+        "_unit_price_val": dispatches_table.c.unit_price,
+        "_currency_val": dispatches_table.c.currency,
+        "quantity": composite(model.Quantity, dispatches_table.c.quantity, dispatches_table.c.unit),
+        "unit_price": composite(model.Money, dispatches_table.c.unit_price, dispatches_table.c.currency),
+    })
+    mapper_registry.map_imperatively(model.Invoice, invoices_table, properties={
+        "_total_amount_val": invoices_table.c.total_amount,
+        "_invoice_currency": invoices_table.c.currency,
+        "total_amount": composite(model.Money, invoices_table.c.total_amount, invoices_table.c.currency),
+    })
     mapper_registry.map_imperatively(model.InvoicePayment, invoice_payments_table)
     mapper_registry.map_imperatively(model.StockLedgerEntry, stock_ledger_table)
 

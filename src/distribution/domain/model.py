@@ -38,6 +38,9 @@ class Quantity:
             raise ValueError(f"Cannot compare {self.unit} and {other.unit}")
         return self.amount >= other.amount
 
+    def __composite_values__(self):
+        return self.amount, self.unit
+
 
 @dataclass(frozen=True)
 class Money:
@@ -59,6 +62,9 @@ class Money:
         if self.currency != other.currency:
             raise ValueError(f"Cannot compare {self.currency} and {other.currency}")
         return self.amount >= other.amount
+
+    def __composite_values__(self):
+        return self.amount, self.currency
 
 
 class DispatchStatus(str, Enum):
