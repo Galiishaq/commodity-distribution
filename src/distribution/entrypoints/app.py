@@ -13,5 +13,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Commodity Distribution API", lifespan=lifespan)
 
-from distribution.entrypoints.routers import operators  # noqa: E402
+from distribution.entrypoints.routers import customers, operators, products  # noqa: E402
 app.include_router(operators.router)
+app.include_router(customers.router)
+app.include_router(products.router)
