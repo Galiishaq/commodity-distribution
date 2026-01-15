@@ -1,8 +1,11 @@
 import pytest
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
 from distribution.adapters.orm import metadata, start_mappers
+from distribution.bootstrap import bootstrap
+from distribution.entrypoints.app import app
 from distribution.service_layer.unit_of_work import AsyncSQLAlchemyUnitOfWork
 
 
@@ -24,3 +27,16 @@ async def sqlite_session_factory():
 @pytest_asyncio.fixture
 async def sqlite_uow(sqlite_session_factory):
     return AsyncSQLAlchemyUnitOfWork(sqlite_session_factory)
+
+
+@pytest_asyncio.fixture
+async def test_client(sqlite_session_factory):
+    """FastAPI test client wired to an in-memory SQLite database."""
+    uow = AsyncSQLAlchemyUnitOfWork(sqlite_session_factory)
+    container = bootstrap(start_orm=False, uow=uow, db_url="sqlite+aiosqlite:///:memory:")
+    # Override session_factory so require_api_key dependency uses the same DB
+    container.session_factory = sqlite_session_factory
+    app.state.container = container
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
