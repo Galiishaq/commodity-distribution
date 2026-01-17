@@ -48,3 +48,48 @@ async def stock_levels(session: AsyncSession, warehouse_id: UUID) -> list[dict]:
                 "last_updated": str(row.last_updated),
             }
     return list(results.values())
+
+
+async def aged_receivables(session: AsyncSession) -> list[dict]:
+    """Outstanding invoices bucketed by days overdue: current, 1-30, 31-60, 61-90, 90+."""
+    sql = text("""
+        WITH aged AS (
+            SELECT
+                id,
+                customer_id,
+                dispatch_id,
+                total_amount,
+                currency,
+                amount_paid,
+                (total_amount - amount_paid) AS outstanding,
+                due_date,
+                status,
+                CAST(
+                    (julianday('now') - julianday(due_date))
+                AS INTEGER) AS days_overdue
+            FROM invoices
+            WHERE status NOT IN ('paid')
+        )
+        SELECT
+            id,
+            customer_id,
+            dispatch_id,
+            total_amount,
+            currency,
+            amount_paid,
+            outstanding,
+            due_date,
+            status,
+            days_overdue,
+            CASE
+                WHEN days_overdue <= 0  THEN 'current'
+                WHEN days_overdue <= 30 THEN '1_to_30'
+                WHEN days_overdue <= 60 THEN '31_to_60'
+                WHEN days_overdue <= 90 THEN '61_to_90'
+                ELSE                        'over_90'
+            END AS aging_bucket
+        FROM aged
+        ORDER BY days_overdue DESC
+    """)
+    rows = await session.execute(sql)
+    return [dict(row._mapping) for row in rows]
