@@ -93,3 +93,83 @@ async def aged_receivables(session: AsyncSession) -> list[dict]:
     """)
     rows = await session.execute(sql)
     return [dict(row._mapping) for row in rows]
+
+
+async def dispatch_volume(
+    session: AsyncSession,
+    warehouse_id: UUID | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> list[dict]:
+    """Daily dispatch volumes (quantity and value) with optional warehouse + date filters."""
+    filters = ["status = 'delivered'"]
+    params: dict = {}
+    if warehouse_id:
+        filters.append("warehouse_id = :warehouse_id")
+        params["warehouse_id"] = str(warehouse_id)
+    if start_date:
+        filters.append("DATE(delivered_at) >= :start_date")
+        params["start_date"] = start_date
+    if end_date:
+        filters.append("DATE(delivered_at) <= :end_date")
+        params["end_date"] = end_date
+
+    where = " AND ".join(filters)
+    sql = text(f"""
+        SELECT
+            DATE(delivered_at)         AS delivery_date,
+            warehouse_id,
+            product_id,
+            SUM(quantity)              AS total_quantity,
+            unit,
+            SUM(quantity * unit_price) AS total_value,
+            currency,
+            COUNT(*)                   AS dispatch_count
+        FROM dispatches
+        WHERE {where}
+        GROUP BY DATE(delivered_at), warehouse_id, product_id, unit, currency
+        ORDER BY delivery_date DESC
+    """)
+    rows = await session.execute(sql, params)
+    return [dict(row._mapping) for row in rows]
+
+
+async def low_stock_alerts(session: AsyncSession, warehouse_id: UUID | None = None) -> list[dict]:
+    """Products whose current stock balance is below the product's low_stock_threshold."""
+    wh_filter = "AND sl.warehouse_id = :warehouse_id" if warehouse_id else ""
+    params: dict = {}
+    if warehouse_id:
+        params["warehouse_id"] = str(warehouse_id)
+
+    sql = text(f"""
+        WITH current_stock AS (
+            SELECT
+                warehouse_id,
+                product_id,
+                unit,
+                SUM(
+                    CASE
+                        WHEN entry_type = 'receipt'    THEN  quantity
+                        WHEN entry_type = 'dispatch'   THEN -quantity
+                        WHEN entry_type = 'adjustment' THEN  quantity
+                    END
+                ) AS balance
+            FROM stock_ledger sl
+            WHERE 1=1 {wh_filter}
+            GROUP BY warehouse_id, product_id, unit
+        )
+        SELECT
+            cs.warehouse_id,
+            cs.product_id,
+            p.name            AS product_name,
+            p.sku,
+            cs.balance        AS current_stock,
+            cs.unit,
+            p.low_stock_threshold
+        FROM current_stock cs
+        JOIN products p ON p.id = cs.product_id
+        WHERE cs.balance < p.low_stock_threshold
+        ORDER BY cs.balance ASC
+    """)
+    rows = await session.execute(sql, params)
+    return [dict(row._mapping) for row in rows]
