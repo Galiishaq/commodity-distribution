@@ -173,3 +173,29 @@ async def low_stock_alerts(session: AsyncSession, warehouse_id: UUID | None = No
     """)
     rows = await session.execute(sql, params)
     return [dict(row._mapping) for row in rows]
+
+
+async def invoice_with_payments(session: AsyncSession, invoice_id: UUID) -> dict | None:
+    """Invoice header plus a list of all associated payments."""
+    inv_sql = text("""
+        SELECT
+            id, dispatch_id, customer_id, total_amount, currency,
+            amount_paid, status, due_date, created_at
+        FROM invoices
+        WHERE id = :invoice_id
+    """)
+    row = (await session.execute(inv_sql, {"invoice_id": str(invoice_id)})).first()
+    if row is None:
+        return None
+
+    result = dict(row._mapping)
+
+    pay_sql = text("""
+        SELECT id, amount, currency, payment_reference, recorded_at
+        FROM invoice_payments
+        WHERE invoice_id = :invoice_id
+        ORDER BY recorded_at
+    """)
+    payments = await session.execute(pay_sql, {"invoice_id": str(invoice_id)})
+    result["payments"] = [dict(p._mapping) for p in payments]
+    return result
