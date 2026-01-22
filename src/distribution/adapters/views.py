@@ -32,7 +32,7 @@ async def stock_levels(session: AsyncSession, warehouse_id: UUID) -> list[dict]:
                 ORDER BY created_at
                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
             )                AS running_balance,
-            MAX(created_at)  AS last_updated
+            MAX(created_at) OVER (PARTITION BY product_id, unit) AS last_updated
         FROM ledger
         ORDER BY product_id, created_at DESC
     """)
