@@ -24,7 +24,7 @@ def upgrade() -> None:
         sa.Column("email", sa.String(255), unique=True, nullable=False),
         sa.Column("hashed_password", sa.String(255), nullable=False),
         sa.Column("api_key", sa.String(64), unique=True, nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_operators_api_key", "operators", ["api_key"])
 
@@ -37,7 +37,7 @@ def upgrade() -> None:
         sa.Column("region", sa.String(255), nullable=False),
         sa.Column("credit_limit", sa.Numeric(18, 2), nullable=False),
         sa.Column("currency", sa.String(10), nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
 
     op.create_table(
@@ -48,7 +48,7 @@ def upgrade() -> None:
         sa.Column("category", sa.String(100), nullable=False),
         sa.Column("default_unit", sa.String(50), nullable=False),
         sa.Column("low_stock_threshold", sa.Numeric(18, 3), nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_products_sku", "products", ["sku"])
 
@@ -58,7 +58,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(255), nullable=False),
         sa.Column("location", sa.String(500), nullable=False),
         sa.Column("operator_id", sa.String(36), nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_warehouses_operator_id", "warehouses", ["operator_id"])
 
@@ -76,8 +76,8 @@ def upgrade() -> None:
         sa.Column("driver_name", sa.String(255), nullable=False),
         sa.Column("vehicle_ref", sa.String(100), nullable=False),
         sa.Column("status", dispatch_status, nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
-        sa.Column("delivered_at", sa.DateTime, nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_dispatches_warehouse_id", "dispatches", ["warehouse_id"])
     op.create_index("ix_dispatches_product_id", "dispatches", ["product_id"])
@@ -94,7 +94,7 @@ def upgrade() -> None:
         sa.Column("amount_paid", sa.Numeric(18, 2), nullable=False),
         sa.Column("status", invoice_status, nullable=False),
         sa.Column("due_date", sa.Date, nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_invoices_dispatch_id", "invoices", ["dispatch_id"])
     op.create_index("ix_invoices_customer_id", "invoices", ["customer_id"])
@@ -106,7 +106,7 @@ def upgrade() -> None:
         sa.Column("amount", sa.Numeric(18, 2), nullable=False),
         sa.Column("currency", sa.String(10), nullable=False),
         sa.Column("payment_reference", sa.String(255), nullable=False),
-        sa.Column("recorded_at", sa.DateTime, nullable=False),
+        sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("invoice_id", "payment_reference", name="uq_invoice_payment_ref"),
     )
     op.create_index("ix_invoice_payments_invoice_id", "invoice_payments", ["invoice_id"])
@@ -122,7 +122,7 @@ def upgrade() -> None:
         sa.Column("unit", sa.String(50), nullable=False),
         sa.Column("reference_id", sa.String(36), nullable=False),
         sa.Column("note", sa.String(500), nullable=False),
-        sa.Column("created_at", sa.DateTime, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_stock_ledger_warehouse_id", "stock_ledger", ["warehouse_id"])
     op.create_index("ix_stock_ledger_product_id", "stock_ledger", ["product_id"])

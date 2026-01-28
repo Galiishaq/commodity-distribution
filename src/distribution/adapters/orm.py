@@ -35,7 +35,7 @@ operators_table = Table("operators", metadata,
     Column("email",           String(255), unique=True, nullable=False),
     Column("hashed_password", String(255), nullable=False),
     Column("api_key",         String(64), unique=True, nullable=False, index=True),
-    Column("created_at",      DateTime, nullable=False),
+    Column("created_at",      DateTime(timezone=True), nullable=False),
 )
 
 customers_table = Table("customers", metadata,
@@ -46,7 +46,7 @@ customers_table = Table("customers", metadata,
     Column("region",       String(255), nullable=False),
     Column("credit_limit", Numeric(18, 2), nullable=False),
     Column("currency",     String(10), nullable=False),
-    Column("created_at",   DateTime, nullable=False),
+    Column("created_at",   DateTime(timezone=True), nullable=False),
 )
 
 products_table = Table("products", metadata,
@@ -56,7 +56,7 @@ products_table = Table("products", metadata,
     Column("category",            String(100), nullable=False),
     Column("default_unit",        String(50), nullable=False),
     Column("low_stock_threshold", Numeric(18, 3), nullable=False),
-    Column("created_at",          DateTime, nullable=False),
+    Column("created_at",          DateTime(timezone=True), nullable=False),
 )
 
 warehouses_table = Table("warehouses", metadata,
@@ -64,7 +64,7 @@ warehouses_table = Table("warehouses", metadata,
     Column("name",        String(255), nullable=False),
     Column("location",    String(500), nullable=False),
     Column("operator_id", UUIDAsString(), nullable=False, index=True),
-    Column("created_at",  DateTime, nullable=False),
+    Column("created_at",  DateTime(timezone=True), nullable=False),
 )
 
 dispatches_table = Table("dispatches", metadata,
@@ -79,8 +79,8 @@ dispatches_table = Table("dispatches", metadata,
     Column("driver_name",  String(255), nullable=False),
     Column("vehicle_ref",  String(100), nullable=False),
     Column("status",       SAEnum("pending", "in_transit", "delivered", name="dispatch_status"), nullable=False),
-    Column("created_at",   DateTime, nullable=False),
-    Column("delivered_at", DateTime, nullable=True),
+    Column("created_at",   DateTime(timezone=True), nullable=False),
+    Column("delivered_at", DateTime(timezone=True), nullable=True),
 )
 
 invoices_table = Table("invoices", metadata,
@@ -92,7 +92,7 @@ invoices_table = Table("invoices", metadata,
     Column("amount_paid",  Numeric(18, 2), nullable=False),
     Column("status",       SAEnum("unpaid", "partially_paid", "paid", "overdue", name="invoice_status"), nullable=False),
     Column("due_date",     Date, nullable=False),
-    Column("created_at",   DateTime, nullable=False),
+    Column("created_at",   DateTime(timezone=True), nullable=False),
 )
 
 invoice_payments_table = Table("invoice_payments", metadata,
@@ -101,7 +101,7 @@ invoice_payments_table = Table("invoice_payments", metadata,
     Column("amount",            Numeric(18, 2), nullable=False),
     Column("currency",          String(10), nullable=False),
     Column("payment_reference", String(255), nullable=False),
-    Column("recorded_at",       DateTime, nullable=False),
+    Column("recorded_at",       DateTime(timezone=True), nullable=False),
     UniqueConstraint("invoice_id", "payment_reference", name="uq_invoice_payment_ref"),
 )
 
@@ -114,7 +114,7 @@ stock_ledger_table = Table("stock_ledger", metadata,
     Column("unit",         String(50), nullable=False),
     Column("reference_id", UUIDAsString(), nullable=False),
     Column("note",         String(500), nullable=False),
-    Column("created_at",   DateTime, nullable=False),
+    Column("created_at",   DateTime(timezone=True), nullable=False),
 )
 
 
