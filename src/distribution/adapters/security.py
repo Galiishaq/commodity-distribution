@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
 from jose import JWTError, jwt
@@ -29,7 +29,7 @@ class JWTIssuer:
         self._expiry_minutes = expiry_minutes
 
     def issue(self, subject: str) -> str:
-        exp = datetime.utcnow() + timedelta(minutes=self._expiry_minutes)
+        exp = datetime.now(timezone.utc) + timedelta(minutes=self._expiry_minutes)
         return jwt.encode({"sub": subject, "exp": exp}, self._secret, algorithm=self._algorithm)
 
     def decode(self, token: str) -> str:

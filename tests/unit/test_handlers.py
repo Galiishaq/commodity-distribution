@@ -1,6 +1,6 @@
 import pytest
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from distribution.bootstrap import bootstrap
@@ -24,7 +24,7 @@ def make_bus(uow=None):
 def _seed_warehouse(uow, wh_id=None):
     wh_id = wh_id or uuid4()
     uow.warehouses._store[str(wh_id)] = model.Warehouse(
-        wh_id, "Tema Depot", "Tema", uuid4(), datetime.utcnow()
+        wh_id, "Tema Depot", "Tema", uuid4(), datetime.now(timezone.utc)
     )
     return wh_id
 
@@ -32,7 +32,7 @@ def _seed_warehouse(uow, wh_id=None):
 def _seed_product(uow, prod_id=None):
     prod_id = prod_id or uuid4()
     uow.products._store[str(prod_id)] = model.Product(
-        prod_id, "Diesel", "DSL-001", "fuel", "litres", Decimal("500"), datetime.utcnow()
+        prod_id, "Diesel", "DSL-001", "fuel", "litres", Decimal("500"), datetime.now(timezone.utc)
     )
     return prod_id
 
@@ -40,7 +40,7 @@ def _seed_product(uow, prod_id=None):
 def _seed_customer(uow, cust_id=None):
     cust_id = cust_id or uuid4()
     uow.customers._store[str(cust_id)] = model.Customer(
-        cust_id, "Accra Depot", "depot@co.com", "0244", "Accra", Decimal("0"), "GHS", datetime.utcnow()
+        cust_id, "Accra Depot", "depot@co.com", "0244", "Accra", Decimal("0"), "GHS", datetime.now(timezone.utc)
     )
     return cust_id
 

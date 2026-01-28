@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID, uuid4
@@ -114,7 +114,7 @@ class Operator:
             email=email,
             hashed_password=hasher.hash(raw_password),
             api_key=key_generator.generate(),
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         op.events.append(events.OperatorRegistered(operator_id=op.id, email=email))
         return op
@@ -168,7 +168,7 @@ class Customer:
             region=region,
             credit_limit=credit_limit,
             currency=currency,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
 
 
@@ -214,7 +214,7 @@ class Product:
             category=category,
             default_unit=default_unit,
             low_stock_threshold=low_stock_threshold,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
 
 
@@ -234,7 +234,7 @@ class Warehouse:
         if not name or not name.strip():
             raise ValueError("Warehouse name cannot be empty")
         wh = Warehouse(id=uuid4(), name=name, location=location,
-                       operator_id=operator_id, created_at=datetime.utcnow())
+                       operator_id=operator_id, created_at=datetime.now(timezone.utc))
         return wh
 
     def receive_stock(self, product_id: UUID, quantity: Quantity, supplier_name: str, reference_no: str):
@@ -281,7 +281,7 @@ class Dispatch:
         self.driver_name = driver_name
         self.vehicle_ref = vehicle_ref
         self.status = status
-        self.created_at = created_at or datetime.utcnow()
+        self.created_at = created_at or datetime.now(timezone.utc)
         self.delivered_at = delivered_at
         self.events: list = []
 
@@ -342,7 +342,7 @@ class Dispatch:
                 f"Confirmed quantity {confirmed_quantity} exceeds dispatched {self.quantity.amount}"
             )
         self.status = DispatchStatus.DELIVERED
-        self.delivered_at = datetime.utcnow()
+        self.delivered_at = datetime.now(timezone.utc)
         total_amount = (confirmed_quantity * self.unit_price.amount).quantize(Decimal("0.01"))
         self.events.append(events.DeliveryConfirmed(
             dispatch_id=self.id,
@@ -405,7 +405,7 @@ class Invoice:
             amount_paid=Decimal("0"),
             status=InvoiceStatus.UNPAID,
             due_date=date.today() + timedelta(days=due_days),
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
 
     @property
@@ -480,7 +480,7 @@ class StockLedgerEntry:
         return StockLedgerEntry(
             id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
             entry_type="receipt", quantity=quantity, unit=unit,
-            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+            reference_id=reference_id, note=note, created_at=datetime.now(timezone.utc),
         )
 
     @staticmethod
@@ -489,7 +489,7 @@ class StockLedgerEntry:
         return StockLedgerEntry(
             id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
             entry_type="dispatch", quantity=quantity, unit=unit,
-            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+            reference_id=reference_id, note=note, created_at=datetime.now(timezone.utc),
         )
 
     @staticmethod
@@ -498,7 +498,7 @@ class StockLedgerEntry:
         return StockLedgerEntry(
             id=uuid4(), warehouse_id=warehouse_id, product_id=product_id,
             entry_type="adjustment", quantity=quantity, unit=unit,
-            reference_id=reference_id, note=note, created_at=datetime.utcnow(),
+            reference_id=reference_id, note=note, created_at=datetime.now(timezone.utc),
         )
 
 

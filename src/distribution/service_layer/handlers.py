@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from distribution.domain import commands, events, model
@@ -166,7 +166,7 @@ async def record_payment(cmd: commands.RecordPayment, uow: AbstractUnitOfWork):
             amount=cmd.amount,
             currency=invoice.total_amount.currency,
             payment_reference=cmd.payment_reference,
-            recorded_at=datetime.utcnow(),
+            recorded_at=datetime.now(timezone.utc),
         )
         await uow.invoice_payments.add(payment)
         await uow.commit()
