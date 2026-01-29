@@ -8,8 +8,8 @@ from distribution.domain import model
 # ── Operator repository ───────────────────────────────────────────────────────
 
 async def test_can_save_and_retrieve_operator(sqlite_uow):
-    from distribution.adapters.security import FakeHasher, FakeApiKeyGenerator
-    op = model.Operator.register("Alice", "alice@co.com", "pass", FakeHasher(), FakeApiKeyGenerator())
+    from distribution.adapters.security import FakeHasher
+    op = model.Operator.register("Alice", "alice@co.com", "pass", FakeHasher(), role="staff")
     async with sqlite_uow:
         await sqlite_uow.operators.add(op)
         await sqlite_uow.commit()
@@ -18,11 +18,12 @@ async def test_can_save_and_retrieve_operator(sqlite_uow):
         retrieved = await sqlite_uow.operators.get_by_id(op.id)
         assert retrieved.email == "alice@co.com"
         assert retrieved.name == "Alice"
+        assert retrieved.role == "staff"
 
 
 async def test_get_operator_by_email(sqlite_uow):
-    from distribution.adapters.security import FakeHasher, FakeApiKeyGenerator
-    op = model.Operator.register("Bob", "bob@co.com", "pass", FakeHasher(), FakeApiKeyGenerator())
+    from distribution.adapters.security import FakeHasher
+    op = model.Operator.register("Bob", "bob@co.com", "pass", FakeHasher(), role="admin")
     async with sqlite_uow:
         await sqlite_uow.operators.add(op)
         await sqlite_uow.commit()
@@ -31,19 +32,32 @@ async def test_get_operator_by_email(sqlite_uow):
         found = await sqlite_uow.operators.get_by_email("bob@co.com")
         assert found is not None
         assert found.name == "Bob"
+        assert found.role == "admin"
 
 
-async def test_get_operator_by_api_key(sqlite_uow):
+async def test_can_save_and_retrieve_api_key(sqlite_uow):
     from distribution.adapters.security import FakeHasher, FakeApiKeyGenerator
-    op = model.Operator.register("Carol", "carol@co.com", "pass", FakeHasher(), FakeApiKeyGenerator())
+    op = model.Operator.register("Carol", "carol@co.com", "pass", FakeHasher(), role="admin")
     async with sqlite_uow:
         await sqlite_uow.operators.add(op)
         await sqlite_uow.commit()
 
+    raw_key = FakeApiKeyGenerator().generate()
+    api_key = model.ApiKey.create("ERP System", op.id, raw_key)
     async with sqlite_uow:
-        found = await sqlite_uow.operators.get_by_api_key(op.api_key)
+        await sqlite_uow.api_keys.add(api_key)
+        await sqlite_uow.commit()
+
+    async with sqlite_uow:
+        import hashlib
+        key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+        found = await sqlite_uow.api_keys.get_by_hash(key_hash)
         assert found is not None
-        assert found.email == "carol@co.com"
+        assert found.name == "ERP System"
+        assert found.is_active
+
+        active = await sqlite_uow.api_keys.list_active()
+        assert len(active) == 1
 
 
 # ── Customer repository ───────────────────────────────────────────────────────

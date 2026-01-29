@@ -23,10 +23,22 @@ def upgrade() -> None:
         sa.Column("name", sa.String(255), nullable=False),
         sa.Column("email", sa.String(255), unique=True, nullable=False),
         sa.Column("hashed_password", sa.String(255), nullable=False),
-        sa.Column("api_key", sa.String(64), unique=True, nullable=False),
+        sa.Column("role", sa.String(20), nullable=False, server_default="staff"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_operators_api_key", "operators", ["api_key"])
+
+    op.create_table(
+        "api_keys",
+        sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("name", sa.String(255), nullable=False),
+        sa.Column("key_hash", sa.String(64), unique=True, nullable=False),
+        sa.Column("prefix", sa.String(8), nullable=False),
+        sa.Column("created_by_id", sa.String(36), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.create_index("ix_api_keys_key_hash", "api_keys", ["key_hash"])
+    op.create_index("ix_api_keys_created_by_id", "api_keys", ["created_by_id"])
 
     op.create_table(
         "customers",
@@ -136,6 +148,9 @@ def downgrade() -> None:
     op.drop_table("warehouses")
     op.drop_table("products")
     op.drop_table("customers")
+    op.drop_index("ix_api_keys_created_by_id", "api_keys")
+    op.drop_index("ix_api_keys_key_hash", "api_keys")
+    op.drop_table("api_keys")
     op.drop_table("operators")
     op.execute("DROP TYPE IF EXISTS dispatch_status")
     op.execute("DROP TYPE IF EXISTS invoice_status")

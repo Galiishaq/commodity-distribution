@@ -39,14 +39,36 @@ class InvoiceNotFound(Exception):
 
 # ── Operator & Customer ───────────────────────────────────────────────────────
 
-async def register_operator(cmd: commands.RegisterOperator, uow: AbstractUnitOfWork, hasher, key_generator):
+async def register_operator(cmd: commands.RegisterOperator, uow: AbstractUnitOfWork, hasher):
     async with uow:
         if await uow.operators.get_by_email(cmd.email):
             raise DuplicateEmail(cmd.email)
-        op = model.Operator.register(cmd.name, cmd.email, cmd.password, hasher, key_generator)
+        op = model.Operator.register(cmd.name, cmd.email, cmd.password, hasher, role=cmd.role)
         await uow.operators.add(op)
         await uow.commit()
     return op
+
+
+class ApiKeyNotFound(Exception):
+    pass
+
+
+async def create_api_key(cmd: commands.CreateApiKey, uow: AbstractUnitOfWork, key_generator):
+    raw_key = key_generator.generate()
+    async with uow:
+        api_key = model.ApiKey.create(cmd.name, cmd.created_by_id, raw_key)
+        await uow.api_keys.add(api_key)
+        await uow.commit()
+    return api_key, raw_key
+
+
+async def revoke_api_key(cmd: commands.RevokeApiKey, uow: AbstractUnitOfWork):
+    async with uow:
+        api_key = await uow.api_keys.get_by_id(cmd.api_key_id)
+        if not api_key:
+            raise ApiKeyNotFound(cmd.api_key_id)
+        api_key.revoke()
+        await uow.commit()
 
 
 async def authenticate_operator(cmd: commands.AuthenticateOperator, uow: AbstractUnitOfWork, hasher, token_issuer) -> str:

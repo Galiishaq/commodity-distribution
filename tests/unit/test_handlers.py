@@ -8,7 +8,7 @@ from distribution.domain import commands, model
 from distribution.domain.model import DispatchStatus, InvoiceStatus
 from distribution.service_layer import handlers
 from distribution.service_layer.unit_of_work import FakeUnitOfWork
-from distribution.adapters.security import FakeHasher, FakeApiKeyGenerator, FakeTokenIssuer
+from distribution.adapters.security import FakeApiKeyGenerator, FakeHasher, FakeTokenIssuer
 
 
 def make_bus(uow=None):
@@ -54,12 +54,45 @@ async def test_register_operator_adds_to_repo():
     assert await uow.operators.get_by_email("alice@co.com") is not None
 
 
-async def test_register_operator_returns_api_key():
+async def test_register_operator_has_role():
     uow = FakeUnitOfWork()
     bus = make_bus(uow)
-    results = await bus.handle(commands.RegisterOperator("Alice", "alice@co.com", "pass"))
+    results = await bus.handle(commands.RegisterOperator("Alice", "alice@co.com", "pass", "admin"))
     op = results[0]
-    assert op.api_key.startswith("test-api-key-")
+    assert op.role == "admin"
+
+
+async def test_create_api_key_returns_key_and_prefix():
+    uow = FakeUnitOfWork()
+    bus = make_bus(uow)
+    admin_id = (await bus.handle(commands.RegisterOperator("Admin", "admin@co.com", "pass", "admin")))[0].id
+    results = await bus.handle(commands.CreateApiKey(name="ERP Integration", created_by_id=admin_id))
+    api_key, raw_key = results[0]
+    assert api_key.name == "ERP Integration"
+    assert raw_key.startswith("test-api-key-")
+    assert api_key.prefix == raw_key[:8]
+    assert len(uow.api_keys._store) == 1
+
+
+async def test_revoke_api_key_deactivates_it():
+    from distribution.service_layer.handlers import ApiKeyNotFound
+    uow = FakeUnitOfWork()
+    bus = make_bus(uow)
+    admin_id = (await bus.handle(commands.RegisterOperator("Admin", "admin@co.com", "pass", "admin")))[0].id
+    results = await bus.handle(commands.CreateApiKey(name="Legacy Key", created_by_id=admin_id))
+    api_key, _ = results[0]
+    await bus.handle(commands.RevokeApiKey(api_key_id=api_key.id))
+    stored = await uow.api_keys.get_by_id(api_key.id)
+    assert not stored.is_active
+
+
+async def test_revoke_nonexistent_key_raises():
+    from distribution.service_layer.handlers import ApiKeyNotFound
+    from uuid import uuid4
+    uow = FakeUnitOfWork()
+    bus = make_bus(uow)
+    with pytest.raises(ApiKeyNotFound):
+        await bus.handle(commands.RevokeApiKey(api_key_id=uuid4()))
 
 
 async def test_duplicate_operator_email_raises():

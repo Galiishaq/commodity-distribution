@@ -62,6 +62,8 @@ def bootstrap(
 
     command_handlers = {
         commands.RegisterOperator:     inject_dependencies(handlers.register_operator, dependencies),
+        commands.CreateApiKey:         inject_dependencies(handlers.create_api_key, dependencies),
+        commands.RevokeApiKey:         inject_dependencies(handlers.revoke_api_key, dependencies),
         commands.AuthenticateOperator: inject_dependencies(handlers.authenticate_operator, dependencies),
         commands.RegisterCustomer:     inject_dependencies(handlers.register_customer, dependencies),
         commands.CreateProduct:        inject_dependencies(handlers.create_product, dependencies),

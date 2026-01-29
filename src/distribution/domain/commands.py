@@ -8,6 +8,18 @@ class RegisterOperator:
     name: str
     email: str
     password: str
+    role: str = "staff"
+
+
+@dataclass
+class CreateApiKey:
+    name: str
+    created_by_id: UUID
+
+
+@dataclass
+class RevokeApiKey:
+    api_key_id: UUID
 
 
 @dataclass

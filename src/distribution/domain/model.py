@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -95,25 +96,25 @@ class Operator:
         name: str,
         email: str,
         hashed_password: str,
-        api_key: str,
+        role: str,
         created_at: datetime,
     ):
         self.id = id
         self.name = name
         self.email = email
         self.hashed_password = hashed_password
-        self.api_key = api_key
+        self.role = role
         self.created_at = created_at
         self.events: list = []
 
     @staticmethod
-    def register(name: str, email: str, raw_password: str, hasher, key_generator) -> Operator:
+    def register(name: str, email: str, raw_password: str, hasher, role: str = "staff") -> Operator:
         op = Operator(
             id=uuid4(),
             name=name,
             email=email,
             hashed_password=hasher.hash(raw_password),
-            api_key=key_generator.generate(),
+            role=role,
             created_at=datetime.now(timezone.utc),
         )
         op.events.append(events.OperatorRegistered(operator_id=op.id, email=email))
@@ -121,6 +122,48 @@ class Operator:
 
     def verify_password(self, raw_password: str, hasher) -> bool:
         return hasher.verify(raw_password, self.hashed_password)
+
+
+class ApiKey:
+    """Admin-issued named credential for machine/integration access."""
+
+    def __init__(
+        self,
+        id: UUID,
+        name: str,
+        key_hash: str,
+        prefix: str,
+        created_by_id: UUID,
+        created_at: datetime,
+        revoked_at: datetime | None = None,
+    ):
+        self.id = id
+        self.name = name
+        self.key_hash = key_hash
+        self.prefix = prefix
+        self.created_by_id = created_by_id
+        self.created_at = created_at
+        self.revoked_at = revoked_at
+
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None
+
+    @staticmethod
+    def create(name: str, created_by_id: UUID, raw_key: str) -> ApiKey:
+        return ApiKey(
+            id=uuid4(),
+            name=name,
+            key_hash=hashlib.sha256(raw_key.encode()).hexdigest(),
+            prefix=raw_key[:8],
+            created_by_id=created_by_id,
+            created_at=datetime.now(timezone.utc),
+        )
+
+    def revoke(self) -> None:
+        if self.revoked_at is not None:
+            raise ValueError("API key already revoked")
+        self.revoked_at = datetime.now(timezone.utc)
 
 
 class Customer:

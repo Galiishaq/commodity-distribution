@@ -29,8 +29,20 @@ class AbstractOperatorRepository(ABC):
     async def _get_by_id(self, operator_id: UUID) -> model.Operator | None: ...
     @abstractmethod
     async def get_by_email(self, email: str) -> model.Operator | None: ...
+
+
+class AbstractApiKeyRepository(ABC):
     @abstractmethod
-    async def get_by_api_key(self, api_key: str) -> model.Operator | None: ...
+    async def add(self, api_key: model.ApiKey) -> None: ...
+
+    @abstractmethod
+    async def get_by_id(self, api_key_id: UUID) -> model.ApiKey | None: ...
+
+    @abstractmethod
+    async def get_by_hash(self, key_hash: str) -> model.ApiKey | None: ...
+
+    @abstractmethod
+    async def list_active(self) -> list[model.ApiKey]: ...
 
 
 class AbstractCustomerRepository(ABC):
@@ -178,11 +190,28 @@ class AsyncSQLAlchemyOperatorRepository(AbstractOperatorRepository):
         )
         return result.scalars().first()
 
-    async def get_by_api_key(self, api_key: str) -> model.Operator | None:
+
+class AsyncSQLAlchemyApiKeyRepository(AbstractApiKeyRepository):
+    def __init__(self, session: AsyncSession):
+        self._session = session
+
+    async def add(self, api_key: model.ApiKey) -> None:
+        self._session.add(api_key)
+
+    async def get_by_id(self, api_key_id: UUID) -> model.ApiKey | None:
+        return await self._session.get(model.ApiKey, str(api_key_id))
+
+    async def get_by_hash(self, key_hash: str) -> model.ApiKey | None:
         result = await self._session.execute(
-            select(model.Operator).where(model.Operator.api_key == api_key)
+            select(model.ApiKey).where(model.ApiKey.key_hash == key_hash)
         )
         return result.scalars().first()
+
+    async def list_active(self) -> list[model.ApiKey]:
+        result = await self._session.execute(
+            select(model.ApiKey).where(model.ApiKey.revoked_at.is_(None))
+        )
+        return list(result.scalars().all())
 
 
 class AsyncSQLAlchemyCustomerRepository(AbstractCustomerRepository):

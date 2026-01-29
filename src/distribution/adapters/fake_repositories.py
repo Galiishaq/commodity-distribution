@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from distribution.adapters.repository import (
+    AbstractApiKeyRepository,
     AbstractCustomerRepository,
     AbstractDispatchRepository,
     AbstractInvoicePaymentRepository,
@@ -27,8 +28,22 @@ class FakeOperatorRepository(AbstractOperatorRepository):
     async def get_by_email(self, email: str) -> model.Operator | None:
         return next((o for o in self._store.values() if o.email == email), None)
 
-    async def get_by_api_key(self, api_key: str) -> model.Operator | None:
-        return next((o for o in self._store.values() if o.api_key == api_key), None)
+
+class FakeApiKeyRepository(AbstractApiKeyRepository):
+    def __init__(self):
+        self._store: dict[str, model.ApiKey] = {}
+
+    async def add(self, api_key: model.ApiKey) -> None:
+        self._store[str(api_key.id)] = api_key
+
+    async def get_by_id(self, api_key_id: UUID) -> model.ApiKey | None:
+        return self._store.get(str(api_key_id))
+
+    async def get_by_hash(self, key_hash: str) -> model.ApiKey | None:
+        return next((k for k in self._store.values() if k.key_hash == key_hash), None)
+
+    async def list_active(self) -> list[model.ApiKey]:
+        return [k for k in self._store.values() if k.is_active]
 
 
 class FakeCustomerRepository(AbstractCustomerRepository):

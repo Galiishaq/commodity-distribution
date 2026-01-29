@@ -34,8 +34,18 @@ operators_table = Table("operators", metadata,
     Column("name",            String(255), nullable=False),
     Column("email",           String(255), unique=True, nullable=False),
     Column("hashed_password", String(255), nullable=False),
-    Column("api_key",         String(64), unique=True, nullable=False, index=True),
+    Column("role",            String(20), nullable=False, server_default="staff"),
     Column("created_at",      DateTime(timezone=True), nullable=False),
+)
+
+api_keys_table = Table("api_keys", metadata,
+    Column("id",             UUIDAsString(), primary_key=True),
+    Column("name",           String(255), nullable=False),
+    Column("key_hash",       String(64), unique=True, nullable=False, index=True),
+    Column("prefix",         String(8), nullable=False),
+    Column("created_by_id",  UUIDAsString(), nullable=False, index=True),
+    Column("created_at",     DateTime(timezone=True), nullable=False),
+    Column("revoked_at",     DateTime(timezone=True), nullable=True),
 )
 
 customers_table = Table("customers", metadata,
@@ -142,6 +152,7 @@ def start_mappers():
     })
     mapper_registry.map_imperatively(model.InvoicePayment, invoice_payments_table)
     mapper_registry.map_imperatively(model.StockLedgerEntry, stock_ledger_table)
+    mapper_registry.map_imperatively(model.ApiKey, api_keys_table)
 
     for cls in (model.Operator, model.Customer, model.Product,
                 model.Warehouse, model.Dispatch, model.Invoice):

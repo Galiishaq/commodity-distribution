@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from distribution.adapters.fake_repositories import (
+    FakeApiKeyRepository,
     FakeCustomerRepository,
     FakeDispatchRepository,
     FakeInvoicePaymentRepository,
@@ -13,6 +14,7 @@ from distribution.adapters.fake_repositories import (
     FakeWarehouseRepository,
 )
 from distribution.adapters.repository import (
+    AbstractApiKeyRepository,
     AbstractCustomerRepository,
     AbstractDispatchRepository,
     AbstractInvoicePaymentRepository,
@@ -21,6 +23,7 @@ from distribution.adapters.repository import (
     AbstractProductRepository,
     AbstractStockLedgerRepository,
     AbstractWarehouseRepository,
+    AsyncSQLAlchemyApiKeyRepository,
     AsyncSQLAlchemyCustomerRepository,
     AsyncSQLAlchemyDispatchRepository,
     AsyncSQLAlchemyInvoicePaymentRepository,
@@ -34,6 +37,7 @@ from distribution.adapters.repository import (
 
 class AbstractUnitOfWork(ABC):
     operators: AbstractOperatorRepository
+    api_keys: AbstractApiKeyRepository
     customers: AbstractCustomerRepository
     products: AbstractProductRepository
     warehouses: AbstractWarehouseRepository
@@ -72,6 +76,7 @@ class AsyncSQLAlchemyUnitOfWork(AbstractUnitOfWork):
     async def __aenter__(self) -> "AsyncSQLAlchemyUnitOfWork":
         self.session: AsyncSession = self._session_factory()
         self.operators = AsyncSQLAlchemyOperatorRepository(self.session)
+        self.api_keys = AsyncSQLAlchemyApiKeyRepository(self.session)
         self.customers = AsyncSQLAlchemyCustomerRepository(self.session)
         self.products = AsyncSQLAlchemyProductRepository(self.session)
         self.warehouses = AsyncSQLAlchemyWarehouseRepository(self.session)
@@ -95,6 +100,7 @@ class AsyncSQLAlchemyUnitOfWork(AbstractUnitOfWork):
 class FakeUnitOfWork(AbstractUnitOfWork):
     def __init__(self):
         self.operators = FakeOperatorRepository()
+        self.api_keys = FakeApiKeyRepository()
         self.customers = FakeCustomerRepository()
         self.products = FakeProductRepository()
         self.warehouses = FakeWarehouseRepository()
