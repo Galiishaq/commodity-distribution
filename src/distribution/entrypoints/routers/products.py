@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from distribution.domain import commands
 from distribution.service_layer import handlers
-from distribution.entrypoints.dependencies import get_bus, require_api_key
+from distribution.entrypoints.dependencies import get_bus, require_auth
 
 router = APIRouter(prefix="/products", tags=["products"])
 
@@ -18,7 +18,7 @@ class CreateProductRequest(BaseModel):
     low_stock_threshold: Decimal
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 async def create_product(body: CreateProductRequest, bus=Depends(get_bus)):
     try:
         results = await bus.handle(

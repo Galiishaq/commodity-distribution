@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from distribution.domain import commands
 from distribution.service_layer import handlers
-from distribution.entrypoints.dependencies import get_bus, require_api_key
+from distribution.entrypoints.dependencies import get_bus, require_jwt
 
 router = APIRouter(prefix="/warehouses", tags=["warehouses"])
 
@@ -28,14 +28,14 @@ class ReceiveStockRequest(BaseModel):
 async def create_warehouse(
     body: CreateWarehouseRequest,
     bus=Depends(get_bus),
-    operator=Depends(require_api_key),
+    operator=Depends(require_jwt),
 ):
     results = await bus.handle(commands.CreateWarehouse(body.name, body.location, operator.id))
     wh = results[0]
     return {"id": str(wh.id), "name": wh.name, "location": wh.location}
 
 
-@router.post("/{warehouse_id}/stock", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
+@router.post("/{warehouse_id}/stock", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_jwt)])
 async def receive_stock(warehouse_id: UUID, body: ReceiveStockRequest, bus=Depends(get_bus)):
     try:
         await bus.handle(

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from distribution.domain import commands
 from distribution.service_layer import handlers
-from distribution.entrypoints.dependencies import get_bus, require_api_key
+from distribution.entrypoints.dependencies import get_bus, require_auth
 
 router = APIRouter(prefix="/dispatches", tags=["dispatches"])
 
@@ -28,7 +28,7 @@ class ConfirmDeliveryRequest(BaseModel):
     confirmed_by: str
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 async def create_dispatch(body: CreateDispatchRequest, bus=Depends(get_bus)):
     try:
         results = await bus.handle(
@@ -48,23 +48,23 @@ async def create_dispatch(body: CreateDispatchRequest, bus=Depends(get_bus)):
     return {"id": str(d.id), "status": d.status.value}
 
 
-@router.patch("/{dispatch_id}/transit", dependencies=[Depends(require_api_key)])
+@router.patch("/{dispatch_id}/transit", dependencies=[Depends(require_auth)])
 async def mark_in_transit(dispatch_id: UUID, bus=Depends(get_bus)):
     try:
         await bus.handle(commands.MarkInTransit(dispatch_id))
     except handlers.DispatchNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dispatch not found")
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
     return {"status": "in_transit"}
 
 
-@router.patch("/{dispatch_id}/delivery", dependencies=[Depends(require_api_key)])
+@router.patch("/{dispatch_id}/delivery", dependencies=[Depends(require_auth)])
 async def confirm_delivery(dispatch_id: UUID, body: ConfirmDeliveryRequest, bus=Depends(get_bus)):
     try:
         await bus.handle(commands.ConfirmDelivery(dispatch_id, body.confirmed_quantity, body.confirmed_by))
     except handlers.DispatchNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dispatch not found")
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
     return {"status": "delivered"}

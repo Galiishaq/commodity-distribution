@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr
 
 from distribution.domain import commands
 from distribution.service_layer import handlers
-from distribution.entrypoints.dependencies import get_bus, require_api_key
+from distribution.entrypoints.dependencies import get_bus, require_auth
 
 router = APIRouter(prefix="/customers", tags=["customers"])
 
@@ -19,7 +19,7 @@ class RegisterCustomerRequest(BaseModel):
     currency: str = "GHS"
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 async def register_customer(body: RegisterCustomerRequest, bus=Depends(get_bus)):
     try:
         results = await bus.handle(

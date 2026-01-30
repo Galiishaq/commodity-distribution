@@ -34,9 +34,23 @@ async def test_client(sqlite_session_factory):
     """FastAPI test client wired to an in-memory SQLite database."""
     uow = AsyncSQLAlchemyUnitOfWork(sqlite_session_factory)
     container = bootstrap(start_orm=False, uow=uow, db_url="sqlite+aiosqlite:///:memory:")
-    # Override session_factory so require_api_key dependency uses the same DB
+    # Override session_factory so auth dependencies use the same DB
     container.session_factory = sqlite_session_factory
     app.state.container = container
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+@pytest_asyncio.fixture
+async def admin_headers(test_client):
+    """Seed an admin operator via the bus and return JWT auth headers."""
+    from distribution.domain import commands
+    container = test_client._transport.app.state.container
+    await container.bus.handle(
+        commands.RegisterOperator("Test Admin", "admin@test.com", "adminpass", role="admin")
+    )
+    r = await test_client.post("/operators/login", json={"email": "admin@test.com", "password": "adminpass"})
+    assert r.status_code == 200
+    token = r.json()["token"]
+    return {"Authorization": f"Bearer {token}"}
