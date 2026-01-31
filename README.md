@@ -16,7 +16,7 @@ src/distribution/
 
 - **Commands** flow through an async message bus → command handlers → domain aggregates → domain events → event handlers
 - **Reads** use raw SQL views (bypassing ORM), injected with an `AsyncSession`
-- **Auth**: API key via `X-API-Key` header; JWT returned on login (for future use)
+- **Auth**: role-based (admin/staff); humans authenticate via JWT (`Authorization: Bearer`), machines via admin-issued named API keys (`X-API-Key`); first admin bootstrapped with `python -m distribution.management seed_admin`
 
 ## Running locally
 
@@ -44,21 +44,24 @@ pytest tests/e2e/              # full HTTP via AsyncClient + SQLite
 
 ## Key endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/operators` | Register operator |
-| POST | `/operators/login` | Get JWT token |
-| GET  | `/operators/me` | Profile (API key auth) |
-| POST | `/customers` | Register customer |
-| POST | `/products` | Create product |
-| POST | `/warehouses` | Create warehouse |
-| POST | `/warehouses/{id}/stock` | Receive stock |
-| POST | `/dispatches` | Create dispatch |
-| PATCH | `/dispatches/{id}/transit` | Mark in transit |
-| PATCH | `/dispatches/{id}/delivery` | Confirm delivery → auto-creates invoice |
-| GET  | `/invoices/{id}` | Invoice with payment history |
-| POST | `/invoices/{id}/payments` | Record payment |
-| GET  | `/reports/stock-levels/{warehouse_id}` | Running stock balance |
-| GET  | `/reports/aged-receivables` | Outstanding invoices by aging bucket |
-| GET  | `/reports/dispatch-volume` | Daily dispatch volumes |
-| GET  | `/reports/low-stock` | Products below threshold |
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/operators` | Admin JWT | Create operator (admin or staff) |
+| POST | `/operators/login` | — | Get JWT token |
+| GET  | `/operators/me` | JWT | Current operator profile |
+| POST | `/api-keys` | Admin JWT | Issue a named API key for integrations |
+| GET  | `/api-keys` | Admin JWT | List active API keys |
+| DELETE | `/api-keys/{id}` | Admin JWT | Revoke an API key |
+| POST | `/customers` | JWT or API key | Register customer |
+| POST | `/products` | JWT or API key | Create product |
+| POST | `/warehouses` | JWT | Create warehouse |
+| POST | `/warehouses/{id}/stock` | JWT | Receive stock into warehouse |
+| POST | `/dispatches` | JWT or API key | Create dispatch |
+| PATCH | `/dispatches/{id}/transit` | JWT or API key | Mark in transit |
+| PATCH | `/dispatches/{id}/delivery` | JWT or API key | Confirm delivery → auto-creates invoice |
+| GET  | `/invoices/{id}` | JWT or API key | Invoice with payment history |
+| POST | `/invoices/{id}/payments` | JWT or API key | Record payment |
+| GET  | `/reports/stock-levels/{warehouse_id}` | JWT or API key | Running stock balance |
+| GET  | `/reports/aged-receivables` | JWT or API key | Outstanding invoices by aging bucket |
+| GET  | `/reports/dispatch-volume` | JWT or API key | Daily dispatch volumes |
+| GET  | `/reports/low-stock` | JWT or API key | Products below threshold |
